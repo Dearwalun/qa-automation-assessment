@@ -1,0 +1,58 @@
+
+pipeline {
+    agent any
+
+    options {
+        skipDefaultCheckout(true)
+    }
+
+    stages {
+        stage('Checkout Code From Git') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Run Test Automate') {
+            steps {
+                dir('02-web-ui-automation') {
+                    bat 'npm.cmd ci'
+                    bat 'npx.cmd playwright install chromium'
+
+                    catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+                        bat 'npx.cmd playwright test --reporter=junit > test-results.xml'
+                    }
+                }
+
+                dir('03-api-automation') {
+                    bat 'npm.cmd ci'
+
+                    catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+                        bat 'npx.cmd playwright test --reporter=junit > test-results.xml'
+                    }
+                }
+            }
+        }
+
+        stage('Send Result To Jenkins') {
+            steps {
+                junit '**/test-results.xml'
+            }
+        }
+    }
+
+    post {
+        always {
+            archiveArtifacts artifacts: '**/test-results.xml',
+                             allowEmptyArchive: true
+        }
+
+        success {
+            echo 'All automated tests passed.'
+        }
+
+        failure {
+            echo 'Automation execution failed. Please review the test results.'
+        }
+    }
+}
